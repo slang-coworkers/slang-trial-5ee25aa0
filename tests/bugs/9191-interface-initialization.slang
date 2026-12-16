@@ -39,8 +39,9 @@ struct HelperImpl3 : IHelper
 struct FieldInit
 {
     IHelper field = {};
+//CHECK:            ^ cannot default-initialize 'IHelper': a value of interface type 'IHelper' has no default
+//CHECK:            ^ the concrete type that implements 'IHelper' is not known at compile time, so no default value exists; provide an explicit initializer or leave the variable uninitialized
 }
-//CHECK: error: cannot default-initialize 'IHelper': a value of interface type 'IHelper' has no default
 
 // An aggregate type with a member of interface type cannot be
 // default-initialized either, because doing so would require a default
@@ -51,10 +52,13 @@ struct Aggregate
 }
 
 static Aggregate gAggregate = {};
-//CHECK: error: cannot default-initialize 'Aggregate': a value of interface type 'IHelper' has no default
+//CHECK:                      ^ cannot default-initialize 'Aggregate': a value of interface type 'IHelper' has no default
+//CHECK:                      ^ the concrete type that implements 'IHelper' is not known at compile time, so no default value exists; provide an explicit initializer or leave the variable uninitialized
 
 // Neither can an array of interface-typed values.
 static IHelper gArray[2] = {};
+//CHECK:                   ^ cannot default-initialize 'IHelper[2]': a value of interface type 'IHelper' has no default
+//CHECK:                   ^ the concrete type that implements 'IHelper' is not known at compile time, so no default value exists; provide an explicit initializer or leave the variable uninitialized
 
 IHelper test(int val)
 {
@@ -63,7 +67,8 @@ IHelper test(int val)
 
     // ...but default-initializing it is not.
     IHelper ret0 = {};
-//CHECK: error: cannot default-initialize 'IHelper': a value of interface type 'IHelper' has no default
+//CHECK:           ^ cannot default-initialize 'IHelper': a value of interface type 'IHelper' has no default
+//CHECK:           ^ the concrete type that implements 'IHelper' is not known at compile time, so no default value exists; provide an explicit initializer or leave the variable uninitialized
 
     switch (val % 4)
     {

@@ -3184,6 +3184,13 @@ warning(
     span { loc = "expr:Expr", message = "initializing an interface variable with defaults is deprecated and may cause unexpected behavior. Please provide a compatible initializer or leave the variable uninitialized" }
 )
 
+err(
+    "cannot-default-initialize-interface",
+    30524,
+    "cannot default-initialize '~type:Type': a value of interface type '~iface:Type' has no default",
+    span { loc = "initList:Expr", message = "the concrete type that implements '~iface' is not known at compile time, so no default value exists; provide an explicit initializer or leave the variable uninitialized" }
+)
+
 --
 -- 3062x: variables
 --

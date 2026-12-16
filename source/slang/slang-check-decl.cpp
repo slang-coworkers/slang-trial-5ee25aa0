@@ -2080,6 +2080,87 @@ bool isInterfaceType(Type* type)
     return false;
 }
 
+static Type* _findInterfaceTypeInDefaultInitImpl(
+    ASTBuilder* astBuilder,
+    Type* type,
+    HashSet<Type*>& visited,
+    UInt depth)
+{
+    // Types that grow without bound through recursive generic applications
+    // are diagnosed by the existing type-nesting budget machinery; treat
+    // anything past that budget as if it contained no interface type so
+    // this lookup cannot recurse indefinitely.
+    if (depth >= kMaxTypeNestingDepth)
+        return nullptr;
+
+    type = unwrapModifiedType(type);
+    if (!type)
+        return nullptr;
+
+    if (!visited.add(type))
+        return nullptr;
+
+    if (isInterfaceType(type))
+        return type;
+
+    if (auto arrayType = as<ArrayExpressionType>(type))
+    {
+        return _findInterfaceTypeInDefaultInitImpl(
+            astBuilder,
+            arrayType->getElementType(),
+            visited,
+            depth + 1);
+    }
+
+    if (auto tupleType = as<TupleType>(type))
+    {
+        for (Index i = 0; i < tupleType->getMemberCount(); i++)
+        {
+            if (auto result = _findInterfaceTypeInDefaultInitImpl(
+                    astBuilder,
+                    tupleType->getMember(i),
+                    visited,
+                    depth + 1))
+                return result;
+        }
+        return nullptr;
+    }
+
+    if (auto declRefType = as<DeclRefType>(type))
+    {
+        if (auto structDeclRef = declRefType->getDeclRef().as<StructDecl>())
+        {
+            if (auto baseStructType = findBaseStructType(astBuilder, structDeclRef))
+            {
+                if (auto result = _findInterfaceTypeInDefaultInitImpl(
+                        astBuilder,
+                        baseStructType,
+                        visited,
+                        depth + 1))
+                    return result;
+            }
+            for (auto fieldDeclRef :
+                 getMembersOfType<VarDecl>(astBuilder, structDeclRef, MemberFilterStyle::Instance))
+            {
+                if (auto result = _findInterfaceTypeInDefaultInitImpl(
+                        astBuilder,
+                        getType(astBuilder, fieldDeclRef),
+                        visited,
+                        depth + 1))
+                    return result;
+            }
+        }
+    }
+
+    return nullptr;
+}
+
+Type* findInterfaceTypeInDefaultInit(ASTBuilder* astBuilder, Type* type)
+{
+    HashSet<Type*> visited;
+    return _findInterfaceTypeInDefaultInitImpl(astBuilder, type, visited, 0);
+}
+
 EnumDecl* isEnumType(Type* type)
 {
     if (auto declRefType = as<DeclRefType>(type))
@@ -3148,6 +3229,9 @@ static Expr* constructDefaultConstructorForType(
         auto initListExpr = visitor->getASTBuilder()->create<InitializerListExpr>();
         initListExpr->loc = loc;
         initListExpr->type = visitor->getASTBuilder()->getInitializerListType();
+        // This list is compiler-synthesized, so it must not trip the
+        // user-facing diagnostics for default-initializing interface types.
+        initListExpr->isSynthesizedByCompiler = true;
         Expr* outExpr = nullptr;
         auto fromType = type;
         if (auto atomicType = as<AtomicType>(fromType))

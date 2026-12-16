@@ -154,6 +154,10 @@ class InitializerListExpr : public Expr
     FIDDLE() List<Expr*> args;
 
     bool useCStyleInitialization = true;
+
+    // True if the compiler synthesized this list to default-initialize a
+    // variable (e.g. a field default), as opposed to a user-written `{ ... }`.
+    bool isSynthesizedByCompiler = false;
 };
 
 FIDDLE()

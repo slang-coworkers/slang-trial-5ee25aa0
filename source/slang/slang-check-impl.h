@@ -3596,6 +3596,12 @@ bool isUnsizedArrayType(Type* type);
 
 bool isInterfaceType(Type* type);
 
+// If default-initializing a value of `type` would require inventing a value of
+// some interface (existential) type, return that interface type; otherwise
+// return null. This mirrors how IR generation synthesizes default values
+// (`getDefaultVal`), recursing through arrays, tuples and struct fields.
+Type* findInterfaceTypeInDefaultInit(ASTBuilder* astBuilder, Type* type);
+
 bool isImmutableBufferType(Type* type);
 
 // Check if `type` is nullable. An `Optional<T>` will occupy the same space as `T`, if `T`
