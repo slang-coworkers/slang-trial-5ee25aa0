@@ -1,14 +1,12 @@
 // unit-test-spirv-interface-default-init-validation.cpp
 //
-// Repro for: Invalid SPIR-V generated for default-initialized interface variables.
-// Expected behavior: successful compilation (possibly with a diagnostic; see issue #9191).
-// Actual behavior (with SLANG_RUN_SPIRV_VALIDATION=1): SPIR-V validation fails with
-// "Validation of generated SPIR-V failed." (internal error 99999).
-//
-// NOTE: This test is written as a *regression test* (it expects success). It will fail until the
-// underlying bug is fixed.
+// A default-initialized interface-typed variable (`IHelper ret = { };`) must be
+// rejected: an interface type is existential, the concrete type is not known at
+// compile time, and no default value exists. The compilation must fail with a
+// diagnostic explaining this.
 
 #include "../../source/core/slang-process.h"
+#include "../../source/core/slang-string.h"
 #include "slang-com-ptr.h"
 #include "slang.h"
 #include "unit-test/slang-unit-test.h"
@@ -149,55 +147,20 @@ SLANG_UNIT_TEST(spirvInterfaceDefaultInitValidation)
     ComPtr<slang::IBlob> diagnostics;
     auto module =
         session->loadModuleFromSourceString("m", "test.slang", source, diagnostics.writeRef());
-    SLANG_CHECK_ABORT(module != nullptr);
 
-    ComPtr<slang::IEntryPoint> entryPoint;
-    module->findAndCheckEntryPoint(
-        "computeMain",
-        SLANG_STAGE_COMPUTE,
-        entryPoint.writeRef(),
-        diagnostics.writeRef());
-    SLANG_CHECK_ABORT(entryPoint != nullptr);
+    // The source contains `IHelper ret = { };`. An interface-typed value is an
+    // existential: the concrete type that implements the interface is not
+    // known at compile time, so no default value exists, and the compiler
+    // must reject the default initialization instead of emitting code that
+    // zero-initializes existential storage.
+    //
+    // The module must therefore be rejected, and the diagnostics must explain
+    // why the default initialization is not allowed.
+    SLANG_CHECK_ABORT(module == nullptr);
 
-    slang::IComponentType* componentTypes[2] = {module, entryPoint.get()};
-    ComPtr<slang::IComponentType> composedProgram;
-    SLANG_CHECK_ABORT(
-        session->createCompositeComponentType(
-            componentTypes,
-            2,
-            composedProgram.writeRef(),
-            diagnostics.writeRef()) == SLANG_OK);
-
-    ComPtr<slang::IComponentType> linkedProgram;
-    SlangResult linkRes = composedProgram->link(linkedProgram.writeRef(), diagnostics.writeRef());
-    SLANG_CHECK_ABORT(linkRes == SLANG_OK);
-    SLANG_CHECK_ABORT(linkedProgram != nullptr);
-
-    ComPtr<slang::IBlob> code;
-    SlangResult codeRes =
-        linkedProgram->getEntryPointCode(0, 0, code.writeRef(), diagnostics.writeRef());
-
-    if (SLANG_FAILED(codeRes) || !code)
-    {
-        fprintf(
-            stderr,
-            "[DEBUG aarch64] spirvInterfaceDefaultInitValidation: getEntryPointCode failed: "
-            "result=0x%08x\n",
-            (unsigned)codeRes);
-        if (diagnostics)
-            fprintf(
-                stderr,
-                "[DEBUG aarch64] diagnostics:\n%.*s\n",
-                (int)diagnostics->getBufferSize(),
-                (const char*)diagnostics->getBufferPointer());
-        else
-            fprintf(stderr, "[DEBUG aarch64] no diagnostic blob\n");
-    }
-
-    SLANG_CHECK(codeRes == SLANG_OK);
-    SLANG_CHECK(code != nullptr);
-    if (code)
-    {
-        SLANG_CHECK(code->getBufferSize() != 0);
-    }
+    SLANG_CHECK_ABORT(diagnostics != nullptr);
+    String diagnosticsText(
+        (char const*)diagnostics->getBufferPointer(),
+        (char const*)diagnostics->getBufferPointer() + (size_t)diagnostics->getBufferSize());
+    SLANG_CHECK_ABORT(diagnosticsText.indexOf("default-initialize") >= 0);
 }

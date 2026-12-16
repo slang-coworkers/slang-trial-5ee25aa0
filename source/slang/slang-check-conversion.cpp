@@ -442,6 +442,31 @@ bool SemanticsVisitor::_readValueFromInitializerList(
         // on whether the type we are trying to read
         // is default-initializable.
         //
+        // A type that is (or contains) an interface type is *not*
+        // default-initializable: an interface-typed value is existential,
+        // so the concrete type that implements it is not known at compile
+        // time and no default value can be synthesized.
+        //
+        // Lists the compiler synthesized to provide a field's default are
+        // exempt: they are not written by the user, and rejecting them would
+        // make merely declaring a struct with an interface-typed field an
+        // error.
+        //
+        if (!fromInitializerListExpr->isSynthesizedByCompiler)
+        {
+            if (auto interfaceType = findInterfaceTypeInDefaultInit(m_astBuilder, toType))
+            {
+                if (outToExpr)
+                {
+                    diagnoseOnce(Diagnostics::CannotDefaultInitializeInterface{
+                        .type = toType,
+                        .iface = interfaceType,
+                        .initList = fromInitializerListExpr});
+                }
+                return false;
+            }
+        }
+
         // For now, we will just pretend like everything
         // is default-initializable and move along.
         return true;
@@ -1376,6 +1401,31 @@ bool SemanticsVisitor::_coerceInitializerList(
     if (createInvokeExprForExplicitCtor(toType, fromInitializerListExpr, outToExpr))
     {
         return true;
+    }
+
+    // An empty initializer list written by the user asks for default
+    // initialization. A type that is (or contains) an interface type has no
+    // default value: an interface type is existential, so the concrete type
+    // that implements it is only known at the point of construction, and
+    // zero-initializing the existential storage would be undefined
+    // behavior. This runs after the user-defined constructor attempt so a
+    // ctor that initializes its interface-typed members itself stays usable.
+    // Lists the compiler synthesized to provide a field's default are
+    // exempt; they are not written by the user, and rejecting them would
+    // make merely declaring a struct with an interface-typed field an error.
+    if (argCount == 0 && !fromInitializerListExpr->isSynthesizedByCompiler)
+    {
+        if (auto interfaceType = findInterfaceTypeInDefaultInit(m_astBuilder, toType))
+        {
+            if (outToExpr)
+            {
+                diagnoseOnce(Diagnostics::CannotDefaultInitializeInterface{
+                    .type = toType,
+                    .iface = interfaceType,
+                    .initList = fromInitializerListExpr});
+            }
+            return false;
+        }
     }
 
     // Try to invoke the synthesized constructor if it exists
