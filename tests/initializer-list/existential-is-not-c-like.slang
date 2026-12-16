@@ -1,7 +1,7 @@
 // Test that in Slang 2026, it is no longer valid to default initialize an existential value.
 #lang 2026
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive): -target spirv
+//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target spirv
 interface IBSDF
 {
     float3 eval(float3 wi, float3 wo);
@@ -17,6 +17,6 @@ struct ShaderGraph
 void main()
 {
     ShaderGraph sg = {};
-//CHECK:             ^ not enough arguments to call
-//CHECK:             ^ not enough arguments to call (got 0, expected 1)
+//CHECK:             ^ cannot default-initialize 'ShaderGraph': a value of interface type 'IBSDF' has no default
+//CHECK:             ^ the concrete type that implements 'IBSDF' is not known at compile time, so no default value exists; provide an explicit initializer or leave the variable uninitialized
 }
